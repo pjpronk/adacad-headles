@@ -65,12 +65,16 @@ for (const dn of ws.draft_nodes) {
 
 // ---- 2. build the input PNG into the AnalyzedImage shape imagemap reads ---
 // imagemap.perform only uses: colors, colors_mapping, width, height, image_map.
-// We hand it the FULL-resolution image and let perform resample to the node's
-// res_w/res_h itself — no pre-downsampling, so the output matches AdaCAD exactly
-// and every source pixel is considered. Final draft size is set purely by the
-// imagemap node's params, not here.
+// We hand it the FULL-resolution image; with res == native size, perform does
+// no resampling at all, so no detail is ever lost.
+let _srcPng = null;
+function srcPng() {
+  if (!_srcPng) _srcPng = PNG.sync.read(fs.readFileSync(IMG_PATH));
+  return _srcPng;
+}
+
 function buildImg(imageParamId) {
-  const png = PNG.sync.read(fs.readFileSync(IMG_PATH));
+  const png = srcPng();
   const stored = ws.indexed_image_data[0];
   const colors = stored.colors;
   const pal = colors.map((c) => [c.r, c.g, c.b]);
@@ -191,10 +195,11 @@ function topoOps() {
     // params (special-case imagemap: param 0 must carry the Img)
     let params = node.params.slice();
     if (node.name === "imagemap") {
-      const w = ovrW || node.params[1];
-      const h = ovrH || node.params[2];
+      const png = srcPng();
+      const w = ovrW || png.width;   // default: native image resolution (no downsample)
+      const h = ovrH || png.height;
       log(`    imagemap resolution: ${w} ends x ${h} picks` +
-          (ovrW || ovrH ? "  (overridden)" : "  (from file)"));
+          (ovrW || ovrH ? "  (overridden)" : `  (native ${png.width}x${png.height})`));
       params = [buildImg(node.params[0]), w, h];
     }
 
